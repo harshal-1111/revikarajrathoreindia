@@ -225,6 +225,12 @@
     }
   ];
 
+  // Admin-uploaded Drape / Pallu / Blouse photos replace stills 2-4; empty views keep the default
+  function withGallery(stills, gallery) {
+    if (!Array.isArray(gallery)) return stills;
+    return stills.map(function (src, i) { return (i > 0 && gallery[i - 1]) || src; });
+  }
+
   /**
    * Returns all catalog pieces, merging any admin edits or newly added garments from localStorage
    */
@@ -267,9 +273,9 @@
             primaryCollection: match.collection || base.primaryCollection,
             img: cleanImg,
             alt: (match.name || base.name) + ', full length',
-            stills: (cleanImg && (cleanImg !== base.img || cleanImg.indexOf('data:') === 0))
+            stills: withGallery((cleanImg && (cleanImg !== base.img || cleanImg.indexOf('data:') === 0))
               ? [cleanImg, cleanImg, base.stills[2], base.stills[3]]
-              : base.stills,
+              : base.stills, match.gallery),
             components: base.components,
             care: base.care
           };
@@ -306,7 +312,7 @@
             primaryCollection: a.collection || 'Collection 2026',
             img: cleanImg,
             alt: (a.name || 'Garment') + ' lookbook photograph',
-            stills: [cleanImg, cleanImg, 'assets/images/deco-artisan-beadwork.webp', 'assets/images/studio-craft-detail.webp'],
+            stills: withGallery([cleanImg, cleanImg, 'assets/images/deco-artisan-beadwork.webp', 'assets/images/studio-craft-detail.webp'], a.gallery),
             components: '2 — Saree with blouse piece',
             care: 'Dry clean only. Store folded in muslin, away from direct light.'
           });

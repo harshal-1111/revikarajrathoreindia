@@ -245,6 +245,7 @@
       localStorage.setItem('rri_enable_360', state.settings.enable360 ? 'true' : 'false');
     } catch (e) {
       console.warn('Storage unavailable', e);
+      showToast('Could not save: browser storage is full. Remove or replace some product photos.');
     }
   }
 
@@ -256,6 +257,49 @@
 
   function priceText(prod) {
     return prod.price > 0 ? '₹ ' + Number(prod.price).toLocaleString('en-IN') : 'Price on Request';
+  }
+
+  // Downscale uploads (longest side 1400px, WebP) so several photos per garment fit in browser storage
+  function compressImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = reject;
+        img.onload = () => {
+          const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          let url = canvas.toDataURL('image/webp', 0.8);
+          // Browsers without WebP encoding fall back to PNG, which is far larger
+          if (url.indexOf('data:image/webp') !== 0) url = canvas.toDataURL('image/jpeg', 0.82);
+          resolve(url);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Extra product views, in product-page order after the main photo
+  const GALLERY_VIEWS = ['Drape', 'Pallu', 'Blouse'];
+  let galleryDraft = [null, null, null];
+
+  function renderGallerySlots() {
+    const wrap = $('#gallery-slots');
+    if (!wrap) return;
+    wrap.innerHTML = GALLERY_VIEWS.map((view, i) => (galleryDraft[i] && galleryDraft[i] !== 'pending')
+      ? `<div class="gallery-slot filled" data-gallery-slot="${i}" role="button" tabindex="0" aria-label="Replace ${view} photo">
+          <img src="${galleryDraft[i]}" alt="${view} view">
+          <span class="slot-name">${view}</span>
+          <button type="button" class="gallery-remove" data-gallery-remove="${i}" aria-label="Remove ${view} photo">×</button>
+        </div>`
+      : `<div class="gallery-slot" data-gallery-slot="${i}" role="button" tabindex="0" aria-label="Add ${view} photo">
+          <span class="plus">+</span><span>${galleryDraft[i] === 'pending' ? 'Processing…' : view}</span>
+        </div>`).join('');
   }
 
   // Toast System
@@ -1162,6 +1206,8 @@
     const editIdInput = $('#prod-edit-id');
 
     resetProductUpload();
+    galleryDraft = GALLERY_VIEWS.map((_, i) => (prod && prod.gallery && prod.gallery[i]) || null);
+    renderGallerySlots();
 
     if (prod && typeof prod === 'object' && prod.id) {
       // EDIT MODE
@@ -1275,19 +1321,43 @@
     const fileInput = $('#prod-file-input');
     const changeBtn = $('#btn-change-image');
 
-    function handleFile(file) {
+    function validImage(file) {
       if (!file || !file.type.startsWith('image/')) {
         showToast('Please select a valid image file (PNG, JPG, WEBP)');
-        return;
+        return false;
       }
-      if (file.size > 8 * 1024 * 1024) {
-        showToast('Image size exceeds 8MB. Please choose a smaller image.');
-        return;
+      if (file.size > 25 * 1024 * 1024) {
+        showToast('Image size exceeds 25MB. Please choose a smaller image.');
+        return false;
       }
+      return true;
+    }
 
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const dataUrl = e.target.result;
+    // First file becomes the main photo; any others fill the empty Drape / Pallu / Blouse slots
+    function handleFiles(files) {
+      const list = Array.from(files || []);
+      if (!list.length) return;
+      handleFile(list[0]);
+      list.slice(1).forEach(file => {
+        const slot = galleryDraft.indexOf(null);
+        if (slot !== -1) setGalleryImage(slot, file);
+      });
+      if (list.length > 1 + GALLERY_VIEWS.length) showToast('Only 4 photographs per garment; extra files were skipped');
+    }
+
+    function setGalleryImage(slot, file) {
+      if (!validImage(file)) return;
+      galleryDraft[slot] = 'pending';
+      renderGallerySlots();
+      compressImage(file)
+        .then(url => { galleryDraft[slot] = url; renderGallerySlots(); })
+        .catch(() => { galleryDraft[slot] = null; renderGallerySlots(); showToast('Could not read that image'); });
+    }
+
+    function handleFile(file) {
+      if (!validImage(file)) return;
+
+      compressImage(file).then((dataUrl) => {
         const previewImg = $('#preview-img');
         const dataInput = $('#prod-img-data');
         const previewWrap = $('#upload-preview');
@@ -1296,11 +1366,58 @@
 
         if (previewImg) previewImg.src = dataUrl;
         if (dataInput) dataInput.value = dataUrl;
-        if (infoText) infoText.textContent = `${file.name} (${(file.size / 1024).toFixed(0)} KB)`;
+        if (infoText) infoText.textContent = `${file.name} (saved at ${Math.round(dataUrl.length * 0.75 / 1024)} KB)`;
         if (promptWrap) promptWrap.hidden = true;
         if (previewWrap) previewWrap.hidden = false;
-      };
-      reader.readAsDataURL(file);
+      }).catch(() => showToast('Could not read that image'));
+    }
+
+    // Gallery slots: click / keyboard to pick a file, drop a file onto a slot, or remove it
+    const galleryWrap = $('#gallery-slots');
+    const galleryInput = $('#gallery-file-input');
+    let gallerySlot = 0;
+    if (galleryWrap && galleryInput) {
+      galleryWrap.addEventListener('click', (e) => {
+        const remove = e.target.closest('[data-gallery-remove]');
+        if (remove) {
+          galleryDraft[+remove.dataset.galleryRemove] = null;
+          renderGallerySlots();
+          return;
+        }
+        const tile = e.target.closest('[data-gallery-slot]');
+        if (!tile) return;
+        gallerySlot = +tile.dataset.gallerySlot;
+        galleryInput.click();
+      });
+      galleryWrap.addEventListener('keydown', (e) => {
+        const tile = e.target.closest('[data-gallery-slot]');
+        if (tile && e.target === tile && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          gallerySlot = +tile.dataset.gallerySlot;
+          galleryInput.click();
+        }
+      });
+      galleryWrap.addEventListener('dragover', (e) => {
+        const tile = e.target.closest('[data-gallery-slot]');
+        if (!tile) return;
+        e.preventDefault();
+        tile.classList.add('dragover');
+      });
+      galleryWrap.addEventListener('dragleave', (e) => {
+        const tile = e.target.closest('[data-gallery-slot]');
+        if (tile) tile.classList.remove('dragover');
+      });
+      galleryWrap.addEventListener('drop', (e) => {
+        const tile = e.target.closest('[data-gallery-slot]');
+        if (!tile) return;
+        e.preventDefault();
+        tile.classList.remove('dragover');
+        if (e.dataTransfer && e.dataTransfer.files[0]) setGalleryImage(+tile.dataset.gallerySlot, e.dataTransfer.files[0]);
+      });
+      galleryInput.addEventListener('change', () => {
+        if (galleryInput.files[0]) setGalleryImage(gallerySlot, galleryInput.files[0]);
+        galleryInput.value = '';
+      });
     }
 
     if (dropzone && fileInput) {
@@ -1318,9 +1435,7 @@
       });
 
       fileInput.addEventListener('change', (e) => {
-        if (e.target.files && e.target.files[0]) {
-          handleFile(e.target.files[0]);
-        }
+        handleFiles(e.target.files);
       });
 
       dropzone.addEventListener('dragover', (e) => {
@@ -1335,9 +1450,7 @@
       dropzone.addEventListener('drop', (e) => {
         e.preventDefault();
         dropzone.classList.remove('dragover');
-        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
-          handleFile(e.dataTransfer.files[0]);
-        }
+        if (e.dataTransfer) handleFiles(e.dataTransfer.files);
       });
     }
 
@@ -1381,6 +1494,11 @@
         showToast('Please upload a garment photograph');
         return;
       }
+      if (galleryDraft.indexOf('pending') !== -1) {
+        showToast('Photographs are still processing, please try again in a moment');
+        return;
+      }
+      const gallery = galleryDraft.slice();
 
       if (editId) {
         // Edit existing product
@@ -1388,6 +1506,7 @@
         if (existing) {
           existing.name = form.prod_name.value.trim();
           existing.img = imgVal;
+          existing.gallery = gallery;
           existing.avail = form.prod_avail.value;
           existing.colour = form.prod_colour.value.trim() || 'Bespoke';
           existing.category = form.prod_category.value;
@@ -1410,6 +1529,7 @@
         id: 'PROD-' + String(state.products.length + 1).padStart(2, '0'),
         name: form.prod_name.value.trim(),
         img: imgVal,
+        gallery: gallery,
         avail: form.prod_avail.value,
         colour: form.prod_colour.value.trim() || 'Bespoke',
         category: form.prod_category.value,

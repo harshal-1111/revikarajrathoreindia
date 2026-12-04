@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400;0,6..96,500;1,6..96,400&family=Cinzel:wght@400;500;600&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500;600&display=swap">
   <link rel="icon" type="image/png" href="../assets/images/favicon-rri.png?v=2">
   <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
-  <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="admin.css?v=20">
 </head>
 <body>
 
@@ -288,17 +288,17 @@
         </div>
 
         <div class="form-group">
-          <label>Garment Photograph (Upload File)</label>
+          <label>Main Photograph (Front)</label>
           <div class="upload-dropzone" id="upload-dropzone">
-            <input type="file" id="prod-file-input" accept="image/png, image/jpeg, image/webp, image/jpg" style="display:none;">
+            <input type="file" id="prod-file-input" accept="image/png, image/jpeg, image/webp, image/jpg" multiple style="display:none;">
             <div class="upload-prompt" id="upload-prompt">
               <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
                 <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
                 <circle cx="8.5" cy="8.5" r="1.5"></circle>
                 <polyline points="21 15 16 10 5 21"></polyline>
               </svg>
-              <div><strong>Click to Browse Photograph</strong> or drag and drop image here</div>
-              <span class="table-sub">PNG, WEBP, or JPEG (High Resolution Lookbook)</span>
+              <div><strong>Click to Browse Photographs</strong> or drag and drop here</div>
+              <span class="table-sub">PNG, WEBP or JPEG. Select up to 4 at once: the first is the main photo, the rest fill Drape, Pallu and Blouse.</span>
             </div>
             <div class="upload-preview" id="upload-preview" hidden>
               <div class="upload-preview-thumb-wrap">
@@ -311,6 +311,13 @@
           <input type="hidden" name="prod_img" id="prod-img-data">
         </div>
 
+        <div class="form-group">
+          <label>More Views (Optional)</label>
+          <div class="gallery-slots" id="gallery-slots"></div>
+          <input type="file" id="gallery-file-input" accept="image/png, image/jpeg, image/webp, image/jpg" style="display:none;">
+          <span class="table-sub">Shown as the Drape, Pallu and Blouse views on the product page. Empty views use the house's default craft photographs.</span>
+        </div>
+
         <div style="display:flex; justify-content:flex-end; gap:12px; margin-top:8px;">
           <button type="button" class="btn-sm" data-close-modal>Cancel</button>
           <button type="submit" class="btn-primary" id="btn-submit-product">Add to Lookbook</button>
@@ -319,6 +326,6 @@
     </div>
   </div>
 
-  <script src="admin.js?v=19"></script>
+  <script src="admin.js?v=20"></script>
 </body>
 </html>
