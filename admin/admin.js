@@ -1526,7 +1526,7 @@
 
       // Add New Product
       const newProd = {
-        id: 'PROD-' + String(state.products.length + 1).padStart(2, '0'),
+        id: 'PROD-' + Date.now().toString(36).toUpperCase(),
         name: form.prod_name.value.trim(),
         img: imgVal,
         gallery: gallery,

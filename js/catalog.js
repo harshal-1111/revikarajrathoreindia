@@ -225,6 +225,26 @@
     }
   ];
 
+  // Admin panel labels -> the slugs the shop filters on (shop.html chips, js/shop.js LABELS)
+  var CATEGORY_SLUGS = {
+    'Sarees': 'sarees', 'Handwork Sarees': 'handwork-sarees', 'Printed Sarees': 'printed-sarees',
+    'Poshaks': 'poshaks', 'Lehenga': 'lehenga', 'Shawls/Scarves': 'shawls-scarves'
+  };
+  var COLLECTION_SLUGS = {
+    'Nazar Collection 2026': ['nazar', 'collection-2026'], 'Nazar': ['nazar', 'collection-2026'],
+    'Chaap': ['chaap'], 'Collection 2026': ['collection-2026'], 'Collection 2025': ['collection-2025']
+  };
+
+  function categorySlugs(label) {
+    var slug = CATEGORY_SLUGS[label] || slugify(label || 'sarees');
+    // Handwork and printed sarees also belong under "Sarees"
+    return /-sarees$/.test(slug) ? [slug, 'sarees'] : [slug];
+  }
+
+  function collectionSlugs(label) {
+    return COLLECTION_SLUGS[label] || [slugify(label || 'collection-2026')];
+  }
+
   // Admin-uploaded Drape / Pallu / Blouse photos replace stills 2-4; empty views keep the default
   function withGallery(stills, gallery) {
     if (!Array.isArray(gallery)) return stills;
@@ -239,7 +259,7 @@
       var raw = localStorage.getItem('rri_admin_products');
       if (!raw) return BASE_PIECES.slice();
       var adminList = JSON.parse(raw);
-      if (!Array.isArray(adminList) || !adminList.length) return BASE_PIECES.slice();
+      if (!Array.isArray(adminList)) return BASE_PIECES.slice();
 
       var result = [];
       var matchedAdminIds = {};
@@ -266,10 +286,10 @@
             desc: match.desc || base.desc,
             priceNote: match.priceMode || base.priceNote,
             price: ('price' in match) ? match.price : base.price,
-            categories: base.categories,
-            collections: base.collections,
+            categories: match.category ? categorySlugs(match.category) : base.categories,
+            collections: match.collection ? collectionSlugs(match.collection) : base.collections,
             primaryCategory: match.category || base.primaryCategory,
-            primaryCategorySlug: slugify(match.category || base.primaryCategory),
+            primaryCategorySlug: categorySlugs(match.category || base.primaryCategory)[0],
             primaryCollection: match.collection || base.primaryCollection,
             img: cleanImg,
             alt: (match.name || base.name) + ', full length',
@@ -280,9 +300,8 @@
             care: base.care
           };
           result.push(merged);
-        } else {
-          result.push(base);
         }
+        // No admin match: the piece was deleted in the admin panel, so it stays off the site
       });
 
       // Add any additional admin pieces that weren't base pieces
@@ -291,8 +310,7 @@
           var cleanImg = a.img || 'assets/images/card-orange-handwork-saree.webp';
           if (cleanImg.indexOf('../') === 0) cleanImg = cleanImg.replace('../', '');
           var slug = a.slug || slugify(a.name || ('piece-' + (idx + 1)));
-          var catSlug = slugify(a.category || 'sarees');
-          var colSlug = slugify(a.collection || 'collection-2026');
+          var cats = categorySlugs(a.category);
 
           result.push({
             id: slug,
@@ -305,10 +323,10 @@
             desc: a.desc || 'A masterwork handcrafted by Revikaraj Rathore India, featuring refined artisanal embellishment and bespoke finishing tailored to your measures.',
             priceNote: a.priceMode || 'Price available on request',
             price: a.price,
-            categories: [catSlug, 'sarees', 'handwork-sarees'],
-            collections: [colSlug, 'collection-2026'],
-            primaryCategory: a.category || 'Handwork Sarees',
-            primaryCategorySlug: catSlug,
+            categories: cats,
+            collections: collectionSlugs(a.collection),
+            primaryCategory: a.category || 'Sarees',
+            primaryCategorySlug: cats[0],
             primaryCollection: a.collection || 'Collection 2026',
             img: cleanImg,
             alt: (a.name || 'Garment') + ' lookbook photograph',
