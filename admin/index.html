@@ -102,14 +102,6 @@
           </div>
         </button>
 
-        <button type="button" class="nav-item" data-tab="subscribers">
-          <div class="nav-item-left">
-            <svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-            <span>VIP Letters List</span>
-          </div>
-          <span class="nav-badge" id="badge-subscribers">0</span>
-        </button>
-
         <button type="button" class="nav-item" data-tab="contact">
           <div class="nav-item-left">
             <svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
@@ -280,8 +272,8 @@
             <input type="text" name="prod_colour" class="form-input" placeholder="e.g. Royal Oxblood #590001">
           </div>
           <div class="form-group">
-            <label>Pricing Mode</label>
-            <input type="text" name="prod_price" class="form-input" value="Price on Request">
+            <label>Price (₹) — leave blank for "Price on request"</label>
+            <input type="number" name="prod_price" class="form-input" min="0" step="1" inputmode="numeric" placeholder="e.g. 125000">
           </div>
         </div>
 
@@ -327,6 +319,6 @@
     </div>
   </div>
 
-  <script src="admin.js"></script>
+  <script src="admin.js?v=19"></script>
 </body>
 </html>

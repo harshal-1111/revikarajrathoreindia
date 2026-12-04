@@ -14,7 +14,6 @@
     CONSULTATIONS: 'rri_admin_consultations',
     ENQUIRIES: 'rri_admin_enquiries',
     PRODUCTS: 'rri_admin_products',
-    SUBSCRIBERS: 'rri_admin_subscribers',
     SETTINGS: 'rri_admin_settings'
   };
 
@@ -206,16 +205,6 @@
     }
   ];
 
-  const INITIAL_SUBSCRIBERS = [
-    { email: 'avantika.s@vogue.in', date: '26 Oct 2026' },
-    { email: 'priya.m@tata.com', date: '25 Oct 2026' },
-    { email: 'tanya.narang@harpersbazaar.in', date: '24 Oct 2026' },
-    { email: 'devika.rathore@gmail.com', date: '22 Oct 2026' },
-    { email: 'ananya.mehta@condenast.com', date: '20 Oct 2026' },
-    { email: 'shweta.bachchan@outlook.com', date: '18 Oct 2026' },
-    { email: 'zara.singh@delhiclub.in', date: '15 Oct 2026' }
-  ];
-
   const INITIAL_SETTINGS = {
     announcement: 'Studio visits by appointment',
     campaignTitle: 'Collection 2026 · The Film — Nazar',
@@ -243,7 +232,6 @@
     consultations: JSON.parse(localStorage.getItem(STORAGE_KEYS.CONSULTATIONS)) || INITIAL_CONSULTATIONS,
     enquiries: JSON.parse(localStorage.getItem(STORAGE_KEYS.ENQUIRIES)) || INITIAL_ENQUIRIES,
     products: JSON.parse(localStorage.getItem(STORAGE_KEYS.PRODUCTS)) || INITIAL_PRODUCTS,
-    subscribers: JSON.parse(localStorage.getItem(STORAGE_KEYS.SUBSCRIBERS)) || INITIAL_SUBSCRIBERS,
     settings: mergedSettings,
     activeTab: 'overview'
   };
@@ -253,12 +241,21 @@
       localStorage.setItem(STORAGE_KEYS.CONSULTATIONS, JSON.stringify(state.consultations));
       localStorage.setItem(STORAGE_KEYS.ENQUIRIES, JSON.stringify(state.enquiries));
       localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(state.products));
-      localStorage.setItem(STORAGE_KEYS.SUBSCRIBERS, JSON.stringify(state.subscribers));
       localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(state.settings));
       localStorage.setItem('rri_enable_360', state.settings.enable360 ? 'true' : 'false');
     } catch (e) {
       console.warn('Storage unavailable', e);
     }
+  }
+
+  // Product price: a whole rupee amount, or null for "Price on Request"
+  function readPrice(form) {
+    const n = Math.round(Number(form.prod_price.value));
+    return n > 0 ? n : null;
+  }
+
+  function priceText(prod) {
+    return prod.price > 0 ? '₹ ' + Number(prod.price).toLocaleString('en-IN') : 'Price on Request';
   }
 
   // Toast System
@@ -336,11 +333,6 @@
     if (prodBadge) {
       prodBadge.textContent = state.products.length;
     }
-
-    const subBadge = $('#badge-subscribers');
-    if (subBadge) {
-      subBadge.textContent = state.subscribers.length;
-    }
   }
 
   // Switch Active Tab
@@ -356,7 +348,6 @@
       enquiries: 'Couture Price & Custom Inquiries',
       products: 'Lookbook & Garment Catalog',
       campaign: 'Homepage Campaign & Announcements',
-      subscribers: 'VIP Client Book & Letters',
       contact: 'Atelier Flagship, Contact & Social Media',
       security: 'Access & Private Preview Gate'
     };
@@ -391,10 +382,6 @@
       case 'campaign':
         container.innerHTML = renderCampaignHTML();
         attachCampaignEvents();
-        break;
-      case 'subscribers':
-        container.innerHTML = renderSubscribersHTML();
-        attachSubscribersEvents();
         break;
       case 'contact':
         container.innerHTML = renderContactHTML();
@@ -450,16 +437,6 @@
           <div class="metric-sub">Pieces across Nazar & Chaap</div>
         </div>
 
-        <div class="metric-card">
-          <div class="metric-header">
-            <span class="metric-label">VIP Letters List</span>
-            <div class="metric-icon">
-              <svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-            </div>
-          </div>
-          <div class="metric-value">${state.subscribers.length}</div>
-          <div class="metric-sub">Subscribed for private viewings</div>
-        </div>
       </div>
 
       <!-- Quick Actions Bar -->
@@ -475,10 +452,6 @@
           <button class="btn-primary" data-action="new-product" style="background:#2A1B1D; border-color:var(--gold-dim);">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             Add Garment to Lookbook
-          </button>
-          <button class="btn-sm" data-action="export-csv" style="padding: 12px 18px;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-            Export Client VIP List
           </button>
           <a href="../home.html" target="_blank" class="btn-sm" style="padding: 12px 18px; margin-left:auto;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
@@ -539,7 +512,6 @@
   function attachOverviewEvents() {
     $$('[data-action="new-consult"]').forEach(b => b.addEventListener('click', openConsultationModal));
     $$('[data-action="new-product"]').forEach(b => b.addEventListener('click', openProductModal));
-    $$('[data-action="export-csv"]').forEach(b => b.addEventListener('click', exportSubscribersCSV));
     $$('[data-nav="consultations"]').forEach(b => b.addEventListener('click', () => setActiveTab('consultations')));
     $$('[data-toggle-status]').forEach(b => {
       b.addEventListener('click', () => cycleConsultationStatus(b.dataset.toggleStatus));
@@ -833,7 +805,7 @@
                 <h3 class="product-title">${p.name}</h3>
                 <div class="table-sub">${p.category} · ${p.colour}</div>
                 <div class="product-meta-row">
-                  <span class="product-price">${p.priceMode}</span>
+                  <span class="product-price">${priceText(p)}</span>
                   <div class="action-strip">
                     <button class="btn-sm edit" data-edit-prod="${p.id}" title="Modify Garment Details & Photograph">
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
@@ -953,83 +925,6 @@
       persist();
       showToast('Hero campaign settings saved');
     });
-  }
-
-  // ================= TAB 6: VIP SUBSCRIBERS =================
-  function renderSubscribersHTML() {
-    return `
-      <div class="section-panel">
-        <div class="panel-header">
-          <div>
-            <h2 class="panel-title">Letters from the House — VIP Client Book</h2>
-            <div class="table-sub" style="margin-top:4px;">Private list of patrons receiving seasonal invitations and lookbook previews</div>
-          </div>
-          <div class="panel-actions">
-            <button class="btn-primary" id="btn-export-subscribers">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-              Export CSV for Newsletter
-            </button>
-          </div>
-        </div>
-
-        <div class="table-responsive">
-          <table class="luxury-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Subscriber Email</th>
-                <th>Joined Date</th>
-                <th>VIP Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${state.subscribers.map((s, idx) => `
-                <tr>
-                  <td>${idx + 1}</td>
-                  <td><div class="primary-text">${s.email}</div></td>
-                  <td>${s.date}</td>
-                  <td><span class="badge-status confirmed">Subscribed</span></td>
-                  <td>
-                    <button class="btn-sm delete" data-delete-sub="${s.email}">Remove</button>
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    `;
-  }
-
-  function attachSubscribersEvents() {
-    $('#btn-export-subscribers')?.addEventListener('click', exportSubscribersCSV);
-
-    $$('[data-delete-sub]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const email = btn.dataset.deleteSub;
-        if (confirm(`Remove ${email} from VIP book?`)) {
-          state.subscribers = state.subscribers.filter(s => s.email !== email);
-          persist();
-          updateBadges();
-          renderActiveTab();
-          showToast('Subscriber removed');
-        }
-      });
-    });
-  }
-
-  function exportSubscribersCSV() {
-    const csvContent = 'data:text/csv;charset=utf-8,Email,Subscription Date\n' +
-      state.subscribers.map(s => `"${s.email}","${s.date}"`).join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', 'revikaraj-rathore-vip-clients.csv');
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    showToast('VIP Client List exported as CSV');
   }
 
   // ================= TAB: ATELIER & CONTACT DETAILS =================
@@ -1186,7 +1081,7 @@
           <div class="form-group" style="margin-top:10px;">
             <label>Preview Access Password</label>
             <input type="text" class="form-input" id="cfg-gate-pass" value="${state.settings.previewPassword}">
-            <div class="table-sub">Shared with VIP clients and brides for private pre-launch viewings</div>
+            <div class="table-sub">Shared with clients and brides for private pre-launch viewings</div>
           </div>
           <button class="btn-primary" id="btn-save-gate" style="align-self:flex-start;">Update Gate Security</button>
         </div>
@@ -1280,7 +1175,7 @@
         if (form.prod_collection) form.prod_collection.value = prod.collection || 'Collection 2026';
         if (form.prod_avail) form.prod_avail.value = prod.avail || 'Made to Order';
         if (form.prod_colour) form.prod_colour.value = prod.colour || '';
-        if (form.prod_price) form.prod_price.value = prod.priceMode || 'Price on Request';
+        if (form.prod_price) form.prod_price.value = prod.price > 0 ? prod.price : '';
         if (form.prod_fabric) form.prod_fabric.value = prod.fabric || '';
         if (form.prod_desc) form.prod_desc.value = prod.desc || '';
       }
@@ -1497,7 +1392,8 @@
           existing.colour = form.prod_colour.value.trim() || 'Bespoke';
           existing.category = form.prod_category.value;
           existing.collection = form.prod_collection.value;
-          existing.priceMode = form.prod_price.value.trim() || 'Price on Request';
+          existing.price = readPrice(form);
+          existing.priceMode = priceText(existing);
           existing.fabric = form.prod_fabric ? form.prod_fabric.value.trim() : (existing.fabric || '');
           existing.desc = form.prod_desc ? form.prod_desc.value.trim() : (existing.desc || '');
 
@@ -1518,10 +1414,11 @@
         colour: form.prod_colour.value.trim() || 'Bespoke',
         category: form.prod_category.value,
         collection: form.prod_collection.value,
-        priceMode: form.prod_price.value.trim() || 'Price on Request',
+        price: readPrice(form),
         fabric: form.prod_fabric ? form.prod_fabric.value.trim() : '',
         desc: form.prod_desc ? form.prod_desc.value.trim() : ''
       };
+      newProd.priceMode = priceText(newProd);
       state.products.unshift(newProd);
       persist();
       updateBadges();

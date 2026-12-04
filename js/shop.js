@@ -71,8 +71,22 @@
       '<div class="card-meta"><span>Plate ' + plateNum + '</span><span>' + p.avail + '</span></div>' +
       '<div class="card-frame"><div><div class="slot"><img src="' + imgSrc + '" alt="' + (p.alt || p.name) + '" loading="lazy"></div></div></div>' +
       '<div class="card-name">' + p.name + '</div>' +
-      '<div class="price-note">' + (p.priceNote || 'Price available on request') + '</div>' +
+      '<div class="price-note">' + (window.RRI_CATALOG ? window.RRI_CATALOG.priceLabel(p) : 'Price available on request') + '</div>' +
       '</a>';
+  }
+
+  // 12 per page fills both the 3- and 4-column layouts evenly
+  var PER_PAGE = 12;
+  var pager = $('[data-shop-pager]');
+  var page = Math.max(1, parseInt(params.get('page'), 10) || 1);
+
+  function pagerHTML(pages) {
+    var html = '<button type="button" class="pager-btn" data-page="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + ' aria-label="Previous page">&#8249;</button>';
+    for (var n = 1; n <= pages; n++) {
+      html += '<button type="button" class="pager-btn' + (n === page ? ' on' : '') + '" data-page="' + n + '"' +
+        (n === page ? ' aria-current="page"' : '') + '>' + n + '</button>';
+    }
+    return html + '<button type="button" class="pager-btn" data-page="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + ' aria-label="Next page">&#8250;</button>';
   }
 
   function render() {
@@ -82,15 +96,38 @@
       var hit = !q || (o.p.name + ' ' + o.p.colour + ' ' + o.p.avail).toLowerCase().indexOf(q) !== -1;
       return inGroup && hit;
     });
-    grid.innerHTML = list.map(function (o) { return card(o.p, o.i); }).join('');
+    var pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+    page = Math.min(page, pages);
+    var start = (page - 1) * PER_PAGE;
+    var shown = list.slice(start, start + PER_PAGE);
+
+    grid.innerHTML = shown.map(function (o) { return card(o.p, o.i); }).join('');
     grid.hidden = !list.length;
     empty.hidden = !!list.length || !!q;
-    count.textContent = list.length
-      ? list.length + (list.length === 1 ? ' piece' : ' pieces')
-      : (q ? 'No pieces match “' + search.value.trim() + '”' : '');
+    pager.hidden = pages < 2;
+    pager.innerHTML = pages < 2 ? '' : pagerHTML(pages);
+    count.textContent = !list.length
+      ? (q ? 'No pieces match “' + search.value.trim() + '”' : '')
+      : pages > 1
+        ? (start + 1) + '–' + (start + shown.length) + ' of ' + list.length + ' pieces'
+        : list.length + (list.length === 1 ? ' piece' : ' pieces');
   }
 
-  search.addEventListener('input', render);
+  function goToPage(n) {
+    page = n;
+    var url = new URL(location.href);
+    if (page > 1) url.searchParams.set('page', page); else url.searchParams.delete('page');
+    history.replaceState(null, '', url);
+    render();
+    grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  pager.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-page]');
+    if (btn && !btn.disabled) goToPage(+btn.dataset.page);
+  });
+
+  search.addEventListener('input', function () { page = 1; render(); });
 
   // Grid layout toggle (3 columns default / 4 columns compact)
   var gridToggleBtns = $$('[data-grid-cols]');

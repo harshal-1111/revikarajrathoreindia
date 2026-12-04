@@ -259,6 +259,7 @@
             fabric: match.fabric || base.fabric,
             desc: match.desc || base.desc,
             priceNote: match.priceMode || base.priceNote,
+            price: ('price' in match) ? match.price : base.price,
             categories: base.categories,
             collections: base.collections,
             primaryCategory: match.category || base.primaryCategory,
@@ -297,6 +298,7 @@
             fabric: a.fabric || (a.category ? (a.category + ' with hand embroidery') : 'Pure handloom silk with zardozi accents'),
             desc: a.desc || 'A masterwork handcrafted by Revikaraj Rathore India, featuring refined artisanal embellishment and bespoke finishing tailored to your measures.',
             priceNote: a.priceMode || 'Price available on request',
+            price: a.price,
             categories: [catSlug, 'sarees', 'handwork-sarees'],
             collections: [colSlug, 'collection-2026'],
             primaryCategory: a.category || 'Handwork Sarees',
@@ -331,8 +333,19 @@
     return BASE_PIECES[0];
   }
 
+  /**
+   * Text shown wherever a piece's price appears. Set `price` (a number in rupees) on a piece,
+   * here or in the admin panel, to show it; leave it empty to keep "Price available on request".
+   */
+  function priceLabel(piece) {
+    var amount = piece && Number(piece.price);
+    if (amount > 0) return '₹ ' + amount.toLocaleString('en-IN');
+    return 'Price available on request';
+  }
+
   window.RRI_CATALOG = {
     slugify: slugify,
+    priceLabel: priceLabel,
     basePieces: BASE_PIECES,
     getAllPieces: getAllPieces,
     getPieceById: getPieceById

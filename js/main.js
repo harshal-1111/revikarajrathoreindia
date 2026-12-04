@@ -165,10 +165,39 @@
       }
     }
 
+    // "11:30 AM" -> minutes since midnight
+    function slotMinutes(label) {
+      var m = /(\d+):(\d+)\s*(AM|PM)/i.exec(label);
+      if (!m) return 0;
+      return ((+m[1] % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0)) * 60 + (+m[2]);
+    }
+
+    // Slots already past (or within the next hour) can't be booked for today
+    function slotOpen(pill, dateObj) {
+      var t = new Date();
+      if (!dateObj || dateObj.toDateString() !== t.toDateString()) return true;
+      return slotMinutes(pill.getAttribute('data-time-slot')) > t.getHours() * 60 + t.getMinutes() + 60;
+    }
+
+    function updateTimeSlots() {
+      timePills.forEach(function (pill) {
+        var open = slotOpen(pill, selectedDate);
+        pill.disabled = !open;
+        pill.title = open ? '' : 'This time has passed for today';
+        if (!open && timeInput.value === pill.getAttribute('data-time-slot')) {
+          timeInput.value = '';
+          timeLabel.textContent = 'Select time';
+          timeLabel.classList.add('is-placeholder');
+          pill.classList.remove('selected');
+        }
+      });
+    }
+
     function toggleTime() {
       var isOpen = !timePopover.hidden;
       closeAll();
       if (!isOpen) {
+        updateTimeSlots();
         timePopover.hidden = false;
         timePicker.classList.add('open');
         timeTrigger.setAttribute('aria-expanded', 'true');
@@ -208,10 +237,12 @@
 
         var isSunday = curDate.getDay() === 0;
         var isPast = curDate < todayMidnight;
+        var noSlotsLeft = !isPast && !timePills.some(function (p) { return slotOpen(p, curDate); });
 
-        if (isPast || isSunday) {
+        if (isPast || isSunday || noSlotsLeft) {
           btn.disabled = true;
           if (isSunday) btn.title = 'Studio closed on Sundays';
+          else if (noSlotsLeft) btn.title = 'No times left today';
         } else {
           if (selectedDate && curDate.getTime() === selectedDate.getTime()) {
             btn.classList.add('selected');
@@ -228,6 +259,7 @@
               dateLabel.classList.remove('is-placeholder');
               dateTrigger.classList.remove('picker-error');
               closeAll();
+              updateTimeSlots();
 
               if (!timeInput.value) {
                 setTimeout(function () { toggleTime(); }, 120);
@@ -367,6 +399,20 @@
     });
   });
 
+  /* ---------- Home cards: price and availability from the catalogue ---------- */
+  var homeCards = $('[data-home-cards]');
+  if (homeCards && window.RRI_CATALOG) {
+    $$('a.card', homeCards).forEach(function (card) {
+      var id = new URLSearchParams(card.search).get('id');
+      var p = window.RRI_CATALOG.getPieceById(id);
+      if (!p || p.id !== id) return;
+      var price = $('.price-note', card);
+      if (price) price.textContent = window.RRI_CATALOG.priceLabel(p);
+      var avail = $('.card-meta span:last-child', card);
+      if (avail && p.avail) avail.textContent = p.avail;
+    });
+  }
+
   /* ---------- Product page ---------- */
   var stage = $('[data-stage]');
   if (stage) {
@@ -399,6 +445,8 @@
       if (pdpDesc) pdpDesc.textContent = piece.desc;
       var pdpCode = $('#pdp-code');
       if (pdpCode) pdpCode.textContent = piece.code;
+      var pdpPrice = $('#pdp-price');
+      if (pdpPrice) pdpPrice.textContent = catalog.priceLabel(piece);
 
       // 4. Update Details Accordion
       var pdpComp = $('#pdp-components');
@@ -432,19 +480,21 @@
         }
       }
 
-      // 6. Update Availability Buttons
-      var availBtns = $$('[data-avail-opt]');
-      var isMTO = piece.avail === 'Made to Order';
-      availBtns.forEach(function (btn) {
-        var opt = btn.dataset.availOpt;
-        var on = (isMTO && opt === 'mto') || (!isMTO && opt === 'rts');
+      // 6. Availability is set per piece in the admin panel; the toggle only shows it, shoppers can't change it
+      var availOpt = { 'Made to Order': 'mto', 'Ready to Ship': 'rts' }[piece.avail];
+      $$('[data-avail-opt]').forEach(function (btn) {
+        var on = btn.dataset.availOpt === availOpt;
         btn.classList.toggle('on', on);
+        btn.disabled = true;
+        btn.setAttribute('aria-pressed', String(on));
       });
       var availNote = $('[data-avail-note]');
       if (availNote) {
-        availNote.textContent = isMTO
+        availNote.textContent = availOpt === 'mto'
           ? 'Crafted for you after a consultation, with colour and blouse adjusted to your measure.'
-          : 'Finished and held in the studio. Dispatched once your enquiry is confirmed.';
+          : availOpt === 'rts'
+            ? 'Finished and held in the studio. Dispatched once your enquiry is confirmed.'
+            : 'An archive piece. Our designers can create something in its spirit for you.';
       }
 
       // 7. Update Enquiry Modal
@@ -468,7 +518,7 @@
             '<div class="card-meta"><span>Plate ' + (o.plate || String(idx + 1).padStart(2, '0')) + '</span><span>' + o.avail + '</span></div>' +
             '<div class="card-frame"><div><div class="slot"><img src="' + oImg + '" alt="' + (o.alt || o.name) + '" loading="lazy"></div></div></div>' +
             '<div class="card-name">' + o.name + '</div>' +
-            '<div class="price-note">' + (o.priceNote || 'Price available on request') + '</div>' +
+            '<div class="price-note">' + catalog.priceLabel(o) + '</div>' +
             '</a>';
         }).join('');
       }
@@ -530,20 +580,6 @@
     var angleNext = $('[data-angle-next]');
     if (angleNext) angleNext.addEventListener('click', function () { angle = (angle + 1) % 8; renderStage(); });
 
-    // Availability
-    var notes = {
-      rts: 'Finished and held in the studio. Dispatched once your enquiry is confirmed.',
-      mto: 'Crafted for you after a consultation, with colour and blouse adjusted to your measure.'
-    };
-    var availBtns = $$('[data-avail-opt]');
-    availBtns.forEach(function (b) {
-      b.addEventListener('click', function () {
-        availBtns.forEach(function (o) { o.classList.toggle('on', o === b); });
-        $('[data-avail-note]').textContent = notes[b.dataset.availOpt];
-        $('[data-avail-label]').textContent = b.textContent;
-      });
-    });
-
     // Product detail accordion
     var detailBtn = $('[data-detail-toggle]');
     detailBtn.addEventListener('click', function () {
@@ -576,18 +612,6 @@
     $('[data-enquire-close]').addEventListener('click', closeModal);
     modal.addEventListener('click', function (e) { if (e.target === modal) closeModal(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
-  }
-
-  /* ---------- Hero carousel on phones: start on the centre plate ---------- */
-  var heroGrid = $('.hero-grid');
-  var heroPlate = $('.hero-plate');
-  if (heroGrid && heroPlate) {
-    var centrePlate = function () {
-      if (heroGrid.scrollWidth <= heroGrid.clientWidth) return;
-      heroGrid.scrollLeft = heroPlate.offsetLeft - (heroGrid.clientWidth - heroPlate.offsetWidth) / 2;
-    };
-    centrePlate();
-    window.addEventListener('load', centrePlate);
   }
 
   /* ---------- Full-width film (home) ---------- */
