@@ -8,104 +8,8 @@
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
-  // Storage Keys
-  const STORAGE_KEYS = {
-    AUTH: 'rri_admin_authenticated',
-    CONSULTATIONS: 'rri_admin_consultations',
-    ENQUIRIES: 'rri_admin_enquiries',
-    PRODUCTS: 'rri_admin_products',
-    SETTINGS: 'rri_admin_settings'
-  };
 
-  // Seed Data: Realistic Luxury Couture Data
-  const INITIAL_CONSULTATIONS = [
-    {
-      id: 'CON-101',
-      name: 'Radhika Singhania',
-      phone: '+91 98201 44521',
-      email: 'radhika.s@outlook.com',
-      date: 'Wed, 28 Oct 2026',
-      time: '03:00 PM',
-      type: 'Studio Visit',
-      occasion: 'Bridal Trousseau — Nazar Sarees',
-      status: 'pending'
-    },
-    {
-      id: 'CON-102',
-      name: 'Meera Rajput',
-      phone: '+91 98112 89012',
-      email: 'meera.rajput@gmail.com',
-      date: 'Thu, 29 Oct 2026',
-      time: '11:30 AM',
-      type: 'Virtual Video Call',
-      occasion: 'Gulnar Handwork Saree & bespoke blouse piece',
-      status: 'confirmed'
-    },
-    {
-      id: 'CON-103',
-      name: 'Ananya Birla',
-      phone: '+91 99203 11245',
-      email: 'ananya.b@gmail.com',
-      date: 'Sat, 31 Oct 2026',
-      time: '04:00 PM',
-      type: 'Studio Visit',
-      occasion: 'Chaap Handblock silk sarees for wedding party',
-      status: 'confirmed'
-    },
-    {
-      id: 'CON-104',
-      name: 'Gayatri Rathore',
-      phone: '+91 94140 22319',
-      email: 'gayatri.rathore@heritage.in',
-      date: 'Mon, 02 Nov 2026',
-      time: '02:00 PM',
-      type: 'Studio VIP Suite',
-      occasion: 'Custom Royal Poshak — Pure Zardozi & Marodi work',
-      status: 'completed'
-    },
-    {
-      id: 'CON-105',
-      name: 'Simran Kapoor',
-      phone: '+44 7700 900123',
-      email: 'simran.k@london.co.uk',
-      date: 'Wed, 04 Nov 2026',
-      time: '06:30 PM IST',
-      type: 'Virtual Video Call',
-      occasion: 'Destination Wedding lehengas consultation',
-      status: 'pending'
-    }
-  ];
-
-  const INITIAL_ENQUIRIES = [
-    {
-      id: 'ENQ-801',
-      name: 'Sunita Mathur',
-      phone: '+91 98290 12345',
-      garment: 'Gulnar Handwork Saree',
-      notes: 'Custom embroidery density on border, fitting required before Nov 15.',
-      date: '26 Oct 2026',
-      status: 'Quote Sent'
-    },
-    {
-      id: 'ENQ-802',
-      name: 'Rhea Chawla',
-      phone: '+91 98711 55678',
-      garment: 'Blush Rose Saree',
-      notes: 'Immediate dispatch inquiry for ready-to-ship piece.',
-      date: '25 Oct 2026',
-      status: 'New Lead'
-    },
-    {
-      id: 'ENQ-803',
-      name: 'Natasha Verma',
-      phone: '+91 99100 87654',
-      garment: 'Nazar 2026 Bridal Lehenga',
-      notes: 'Bespoke color request in royal oxblood silk (#590001).',
-      date: '24 Oct 2026',
-      status: 'Fitting Scheduled'
-    }
-  ];
-
+  // Seed data: the original catalogue, written to Firestore on the very first sign-in
   const INITIAL_PRODUCTS = [
     {
       id: 'PROD-01',
@@ -209,8 +113,6 @@
     announcement: 'Studio visits by appointment',
     campaignTitle: 'Collection 2026 · The Film — Nazar',
     heroTagline: 'Couture womenswear, embroidered by hand',
-    gateEnabled: true,
-    previewPassword: 'rri',
     enable360: false,
     atelierName: 'Revikaraj Rathore India Atelier',
     atelierAddress: 'B-12, Civil Lines, Near Raj Mandir, Jaipur, Rajasthan — 302001, India',
@@ -223,30 +125,51 @@
     facebookUrl: 'https://facebook.com/revikarajrathoreindia'
   };
 
-  // State Management
-  const savedSettings = JSON.parse(localStorage.getItem(STORAGE_KEYS.SETTINGS)) || {};
-  const mergedSettings = Object.assign({}, INITIAL_SETTINGS, savedSettings);
-  if (mergedSettings.enable360 === undefined) mergedSettings.enable360 = false;
-
+  // State: filled from Firestore after sign-in (see loadFromCloud)
   const state = {
-    consultations: JSON.parse(localStorage.getItem(STORAGE_KEYS.CONSULTATIONS)) || INITIAL_CONSULTATIONS,
-    enquiries: JSON.parse(localStorage.getItem(STORAGE_KEYS.ENQUIRIES)) || INITIAL_ENQUIRIES,
-    products: JSON.parse(localStorage.getItem(STORAGE_KEYS.PRODUCTS)) || INITIAL_PRODUCTS,
-    settings: mergedSettings,
+    consultations: [],
+    enquiries: [],
+    products: [],
+    settings: Object.assign({}, INITIAL_SETTINGS),
     activeTab: 'overview'
   };
 
+  let signedIn = false;
+  let loaded = false;
+
+  function whenCloud(cb) {
+    if (window.RRI_CLOUD) cb();
+    else window.addEventListener('rri-cloud-ready', cb, { once: true });
+  }
+
+  // Saves are queued so two quick edits can't overlap
+  let saveQueue = Promise.resolve();
   function persist() {
-    try {
-      localStorage.setItem(STORAGE_KEYS.CONSULTATIONS, JSON.stringify(state.consultations));
-      localStorage.setItem(STORAGE_KEYS.ENQUIRIES, JSON.stringify(state.enquiries));
-      localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(state.products));
-      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(state.settings));
-      localStorage.setItem('rri_enable_360', state.settings.enable360 ? 'true' : 'false');
-    } catch (e) {
-      console.warn('Storage unavailable', e);
-      showToast('Could not save: browser storage is full. Remove or replace some product photos.');
+    saveQueue = saveQueue
+      .then(() => window.RRI_CLOUD.sync(state))
+      .catch((e) => {
+        console.error('Save failed', e);
+        showToast(e && e.code === 'permission-denied'
+          ? 'Not saved: this account does not have admin access.'
+          : 'Not saved: check your internet connection and try again.');
+      });
+    return saveQueue;
+  }
+
+  async function loadFromCloud() {
+    const data = await window.RRI_CLOUD.loadAll();
+    state.consultations = data.consultations;
+    state.enquiries = data.enquiries;
+    if (!data.products.length && !data.settings) {
+      // First sign-in on an empty project: publish the original catalogue and settings
+      state.products = JSON.parse(JSON.stringify(INITIAL_PRODUCTS));
+      state.settings = Object.assign({}, INITIAL_SETTINGS);
+      await persist();
+    } else {
+      state.products = data.products;
+      state.settings = Object.assign({}, INITIAL_SETTINGS, data.settings || {});
     }
+    loaded = true;
   }
 
   // Product price: a whole rupee amount, or null for "Price on Request"
@@ -259,8 +182,27 @@
     return prod.price > 0 ? '₹ ' + Number(prod.price).toLocaleString('en-IN') : 'Price on Request';
   }
 
-  // Downscale uploads (longest side 1400px, WebP) so several photos per garment fit in browser storage
+  // Downscale uploads to WebP, then store them on Cloudinary when it's configured.
+  // Without Cloudinary the photo is kept inline in the product's Firestore document
+  // (1 MB per document), so it is shrunk further to fit four views.
   function compressImage(file) {
+    const cdn = window.RRI_CLOUDINARY || {};
+    const useCdn = !!(cdn.cloudName && cdn.uploadPreset);
+    return resizeImage(file, useCdn ? 1600 : 1000, useCdn ? 0.85 : 0.72)
+      .then(url => (useCdn ? uploadToCloudinary(url, cdn) : url));
+  }
+
+  function uploadToCloudinary(dataUrl, cdn) {
+    const body = new FormData();
+    body.append('file', dataUrl);
+    body.append('upload_preset', cdn.uploadPreset);
+    return fetch(`https://api.cloudinary.com/v1_1/${cdn.cloudName}/image/upload`, { method: 'POST', body })
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error('Upload failed (' + r.status + ')'))))
+      // f_auto,q_auto: Cloudinary serves WebP/AVIF at a sensible quality for each browser
+      .then(res => res.secure_url.replace('/upload/', '/upload/f_auto,q_auto/'));
+  }
+
+  function resizeImage(file, maxSide, quality) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = reject;
@@ -268,14 +210,14 @@
         const img = new Image();
         img.onerror = reject;
         img.onload = () => {
-          const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
           const canvas = document.createElement('canvas');
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
           canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          let url = canvas.toDataURL('image/webp', 0.8);
+          let url = canvas.toDataURL('image/webp', quality);
           // Browsers without WebP encoding fall back to PNG, which is far larger
-          if (url.indexOf('data:image/webp') !== 0) url = canvas.toDataURL('image/jpeg', 0.82);
+          if (url.indexOf('data:image/webp') !== 0) url = canvas.toDataURL('image/jpeg', quality);
           resolve(url);
         };
         img.src = reader.result;
@@ -317,9 +259,9 @@
     toast._timer = setTimeout(() => toast.classList.remove('show'), 3500);
   }
 
-  // Authentication
+  // Authentication (Firebase email & password)
   function isAuth() {
-    return sessionStorage.getItem(STORAGE_KEYS.AUTH) === 'true';
+    return signedIn && loaded;
   }
 
   function renderView() {
@@ -336,27 +278,55 @@
     }
   }
 
-  function handleLogin(username, password) {
-    const validUser = (username.trim().toLowerCase() === 'admin' || username.trim().toLowerCase() === 'admin@revikarajrathoreindia.com');
-    const validPass = (password.trim() === 'rri2026' || password.trim() === 'revikaraj2026' || password.trim() === 'admin');
-
-    if (validUser && validPass) {
-      sessionStorage.setItem(STORAGE_KEYS.AUTH, 'true');
-      showToast('Welcome to Revikaraj Rathore India Portal');
-      renderView();
-    } else {
-      const err = $('#login-error');
-      if (err) {
-        err.textContent = 'Invalid credentials. Please enter admin / rri2026';
-        err.hidden = false;
-      }
+  function showLoginError(message) {
+    const err = $('#login-error');
+    if (err) {
+      err.textContent = message;
+      err.hidden = !message;
     }
   }
 
-  function handleLogout() {
-    sessionStorage.removeItem(STORAGE_KEYS.AUTH);
-    showToast('Logged out securely');
+  async function handleLogin(email, password) {
+    const btn = $('#btn-login');
+    showLoginError('');
+    if (btn) btn.disabled = true;
+    try {
+      await window.RRI_CLOUD.signIn(email.trim(), password);
+      // onAuthChange loads the data and opens the dashboard
+    } catch (e) {
+      const code = e && e.code;
+      showLoginError(code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found' || code === 'auth/invalid-email'
+        ? 'Email or password is incorrect.'
+        : code === 'auth/too-many-requests'
+          ? 'Too many attempts. Wait a few minutes and try again.'
+          : 'Could not sign in. Check your internet connection.');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function handleAuthChange(user) {
+    signedIn = !!user;
+    loaded = false;
+    if (user) {
+      try {
+        await loadFromCloud();
+        showToast('Welcome back');
+      } catch (e) {
+        console.error(e);
+        await window.RRI_CLOUD.signOut();
+        showLoginError(e && e.code === 'permission-denied'
+          ? 'This account does not have admin access.'
+          : 'Signed in, but the data could not be loaded. Check your connection and try again.');
+        return;
+      }
+    }
     renderView();
+  }
+
+  function handleLogout() {
+    window.RRI_CLOUD.signOut();
+    showToast('Signed out');
   }
 
   // Badges update
@@ -1108,44 +1078,14 @@
     return `
       <div class="settings-grid">
         <div class="setting-card">
-          <h2 class="setting-title">Private Preview Gatekeeper</h2>
-          <p class="setting-desc">Locks public viewing behind a luxury password gate while Revikaraj Rathore India prepares the official public launch.</p>
-          
-          <div class="toggle-row">
-            <div>
-              <div class="primary-text">Preview Gate Active</div>
-              <div class="table-sub">When enabled, visitors must enter private preview password</div>
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="toggle-preview-gate" ${state.settings.gateEnabled ? 'checked' : ''}>
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div class="form-group" style="margin-top:10px;">
-            <label>Preview Access Password</label>
-            <input type="text" class="form-input" id="cfg-gate-pass" value="${state.settings.previewPassword}">
-            <div class="table-sub">Shared with clients and brides for private pre-launch viewings</div>
-          </div>
-          <button class="btn-primary" id="btn-save-gate" style="align-self:flex-start;">Update Gate Security</button>
+          <h2 class="setting-title">Private Preview Gate</h2>
+          <p class="setting-desc">The "coming soon" password page is set in the website code (index.html and js/gate.js), not here, so it can't be changed from this panel. Ask your developer to change the password or remove the gate at launch.</p>
         </div>
 
         <div class="setting-card">
-          <h2 class="setting-title">Admin Master Credentials</h2>
-          <p class="setting-desc">Direct login security for the Revikaraj Rathore India administrative portal.</p>
-          
-          <div class="form-group">
-            <label>Admin Username</label>
-            <input type="text" class="form-input" value="admin" readonly>
-          </div>
-          <div class="form-group">
-            <label>Current Master Password</label>
-            <input type="password" class="form-input" value="rri2026" readonly>
-          </div>
-          <div class="table-sub" style="padding:10px; background:rgba(201,168,106,0.06); border:1px solid var(--ink-border);">
-            Admin URL: <code>/admin/</code><br>
-            Direct Login: <strong>admin</strong> / <strong>rri2026</strong>
-          </div>
+          <h2 class="setting-title">Admin Sign-in</h2>
+          <p class="setting-desc">You are signed in as <strong>${(window.RRI_CLOUD && window.RRI_CLOUD.currentUser() && window.RRI_CLOUD.currentUser().email) || ''}</strong>. Admin accounts are managed in the Firebase console under Authentication.</p>
+          <button class="btn-sm" id="btn-reset-password" style="align-self:flex-start;">Email me a password reset link</button>
         </div>
 
         <div class="setting-card">
@@ -1169,15 +1109,13 @@
   }
 
   function attachSecurityEvents() {
-    $('#btn-save-gate')?.addEventListener('click', () => {
-      const isChecked = $('#toggle-preview-gate').checked;
-      const pass = $('#cfg-gate-pass').value.trim();
-      state.settings.gateEnabled = isChecked;
-      state.settings.previewPassword = pass;
-      persist();
-      showToast('Gate security settings saved');
+    $('#btn-reset-password')?.addEventListener('click', () => {
+      const user = window.RRI_CLOUD.currentUser();
+      if (!user) return;
+      window.RRI_CLOUD.resetPassword(user.email)
+        .then(() => showToast('Password reset link sent to ' + user.email))
+        .catch(() => showToast('Could not send the reset email'));
     });
-
     $('#toggle-security-360')?.addEventListener('change', (e) => {
       state.settings.enable360 = e.target.checked;
       persist();
@@ -1290,11 +1228,6 @@
       });
     }
 
-    // Quick demo login button
-    $('#btn-quick-login')?.addEventListener('click', () => {
-      handleLogin('admin', 'rri2026');
-    });
-
     // Logout button
     $('#btn-logout')?.addEventListener('click', handleLogout);
 
@@ -1351,7 +1284,7 @@
       renderGallerySlots();
       compressImage(file)
         .then(url => { galleryDraft[slot] = url; renderGallerySlots(); })
-        .catch(() => { galleryDraft[slot] = null; renderGallerySlots(); showToast('Could not read that image'); });
+        .catch(() => { galleryDraft[slot] = null; renderGallerySlots(); showToast('Could not process or upload that image'); });
     }
 
     function handleFile(file) {
@@ -1366,10 +1299,10 @@
 
         if (previewImg) previewImg.src = dataUrl;
         if (dataInput) dataInput.value = dataUrl;
-        if (infoText) infoText.textContent = `${file.name} (saved at ${Math.round(dataUrl.length * 0.75 / 1024)} KB)`;
+        if (infoText) infoText.textContent = dataUrl.indexOf('data:') === 0 ? `${file.name} (saved at ${Math.round(dataUrl.length * 0.75 / 1024)} KB)` : `${file.name} (uploaded)`;
         if (promptWrap) promptWrap.hidden = true;
         if (previewWrap) previewWrap.hidden = false;
-      }).catch(() => showToast('Could not read that image'));
+      }).catch(() => showToast('Could not process or upload that image'));
     }
 
     // Gallery slots: click / keyboard to pick a file, drop a file onto a slot, or remove it
@@ -1547,8 +1480,9 @@
       showToast(`Added ${newProd.name} to lookbook`);
     });
 
-    // Initial check
+    // Initial check: the dashboard opens once Firebase confirms the session
     renderView();
+    whenCloud(() => window.RRI_CLOUD.onAuthChange(handleAuthChange));
   }
 
   // Run when DOM is ready

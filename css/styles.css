@@ -487,6 +487,8 @@ button.play[hidden] { display: none; }
 .phone { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 16px; }
 .btn-submit { margin-top: 8px; border: 0; background: var(--oxblood); color: var(--cream); padding: 18px; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; cursor: pointer; transition: background .2s; }
 .btn-submit:hover { background: var(--ink); }
+.btn-submit:disabled { opacity: .6; cursor: progress; }
+.form-error { margin: 10px 0 0; color: var(--oxblood); font-size: 15px; font-style: italic; }
 
 /* Modern & Compact Appointment Date & Time Picker */
 .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }

@@ -339,54 +339,68 @@
 
   $$('[data-appointment-form]').forEach(initPicker);
 
+  // Bookings (home) and product enquiries (product page) go to Firestore, where the admin panel reads them
   $$('[data-appointment-form]').forEach(function (form) {
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var panel = form.closest('[data-form-panel]');
-      
-      var formData = new FormData(form);
-      var notes = formData.get('notes') ? formData.get('notes').trim() : '';
-      var consultItem = {
-        id: 'CON-' + Math.floor(100 + Math.random() * 900),
-        name: formData.get('name') || 'Client',
-        phone: (formData.get('code') || '') + ' ' + (formData.get('phone') || ''),
-        email: formData.get('email') || '',
-        date: formData.get('date') || 'Upcoming',
-        time: formData.get('time') || '03:00 PM',
-        type: 'Studio Visit',
-        occasion: notes || 'Bespoke Couture Consultation',
-        notes: notes,
-        status: 'pending'
-      };
-      
-      try {
-        var existing = JSON.parse(localStorage.getItem('rri_admin_consultations')) || [];
-        existing.unshift(consultItem);
-        localStorage.setItem('rri_admin_consultations', JSON.stringify(existing));
-      } catch (err) {}
+      var button = $('[type="submit"]', form);
+      var error = $('[data-form-error]', form);
+      if (!error) {
+        error = document.createElement('p');
+        error.className = 'form-error';
+        error.setAttribute('data-form-error', '');
+        error.setAttribute('role', 'alert');
+        button.insertAdjacentElement('afterend', error);
+      }
+      error.hidden = true;
 
-      if (form.hasAttribute('data-counts-enquiry')) {
+      var formData = new FormData(form);
+      var val = function (k) { return String(formData.get(k) || '').trim(); };
+      var notes = val('notes');
+      var contact = {
+        name: val('name'),
+        phone: (val('code') + ' ' + val('phone')).trim(),
+        email: val('email'),
+        notes: notes,
+        createdAt: new Date().toISOString()
+      };
+      var isEnquiry = form.hasAttribute('data-counts-enquiry');
+      var collection = isEnquiry ? 'enquiries' : 'consultations';
+      var record;
+      if (isEnquiry) {
         var prodTitleEl = $('#modal-product-title');
-        var garment = prodTitleEl ? prodTitleEl.textContent.trim() : 'Bespoke Atelier Piece';
-        var enqItem = {
-          id: 'ENQ-' + Math.floor(100 + Math.random() * 900),
-          name: formData.get('name') || 'Client',
-          phone: (formData.get('code') || '') + ' ' + (formData.get('phone') || ''),
-          garment: garment,
-          notes: notes || 'Product enquiry submitted via PDP appointment modal.',
+        record = Object.assign({
+          id: 'ENQ-' + Date.now().toString(36).toUpperCase(),
+          garment: prodTitleEl ? prodTitleEl.textContent.trim() : 'Bespoke piece',
           date: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+          preferredDate: val('date'),
+          preferredTime: val('time'),
           status: 'New Lead'
-        };
-        try {
-          var enqExisting = JSON.parse(localStorage.getItem('rri_admin_enquiries')) || [];
-          enqExisting.unshift(enqItem);
-          localStorage.setItem('rri_admin_enquiries', JSON.stringify(enqExisting));
-        } catch (err) {}
-        writeCount(readCount() + 1);
+        }, contact);
+      } else {
+        record = Object.assign({
+          id: 'CON-' + Date.now().toString(36).toUpperCase(),
+          date: val('date'),
+          time: val('time'),
+          type: 'Studio Visit',
+          occasion: notes || 'Bespoke consultation',
+          status: 'pending'
+        }, contact);
       }
 
-      form.hidden = true;
-      $('[data-thanks]', panel).hidden = false;
+      button.disabled = true;
+      var sending = window.RRI_DATA ? window.RRI_DATA.submit(collection, record) : Promise.reject(new Error('offline'));
+      sending.then(function () {
+        if (isEnquiry) writeCount(readCount() + 1);
+        form.hidden = true;
+        $('[data-thanks]', panel).hidden = false;
+      }).catch(function () {
+        error.textContent = 'This could not be sent. Please check your connection and try again, or message us on WhatsApp.';
+        error.hidden = false;
+      }).then(function () {
+        button.disabled = false;
+      });
     });
   });
 

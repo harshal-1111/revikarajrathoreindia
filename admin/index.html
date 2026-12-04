@@ -27,25 +27,21 @@
 
       <form class="login-form" id="login-form">
         <div class="form-group">
-          <label for="login-user">Administrator Username</label>
-          <input type="text" id="login-user" class="form-input" placeholder="admin" required autocomplete="username">
+          <label for="login-user">Email</label>
+          <input type="email" id="login-user" class="form-input" placeholder="you@example.com" required autocomplete="username">
         </div>
 
         <div class="form-group">
-          <label for="login-pass">Master Passcode</label>
+          <label for="login-pass">Password</label>
           <input type="password" id="login-pass" class="form-input" placeholder="••••••••" required autocomplete="current-password">
         </div>
 
-        <button type="submit" class="btn-primary" style="width:100%; margin-top:8px;">
-          Access Revikaraj Rathore India Dashboard
+        <button type="submit" class="btn-primary" id="btn-login" style="width:100%; margin-top:8px;">
+          Sign in
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
         </button>
       </form>
 
-      <div class="login-hint">
-        <span>Default Access: <strong>admin</strong> / <strong>rri2026</strong></span>
-        <button type="button" class="login-quick-btn" id="btn-quick-login">One-Click Demo</button>
-      </div>
     </div>
   </div>
 
@@ -326,6 +322,8 @@
     </div>
   </div>
 
-  <script src="admin.js?v=21"></script>
+  <script src="../js/firebase-config.js?v=22"></script>
+<script type="module" src="cloud.js?v=22"></script>
+<script src="admin.js?v=22"></script>
 </body>
 </html>
